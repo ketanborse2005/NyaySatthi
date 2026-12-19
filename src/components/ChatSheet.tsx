@@ -10,6 +10,7 @@ import { useFocusTrap } from '../lib/useFocusTrap'
 import { allRights, professions, places } from '../data/rights'
 import { complaintResults } from '../data/complaints'
 import { FeedbackWidget } from './Shared'
+import { localChatAnswer, localSafetyAnswer, localUnknownAnswer } from '../lib/localChat'
 import type { ChatRequest, ChatResponse, Lang } from '../types'
 
 interface Message { id:string; role:'user'|'assistant'; text:string; sources?:string[] }
@@ -29,26 +30,34 @@ export function ChatSheet(){
   const send=async(text=input.trim())=>{
     if(!text||busy)return
     setInput('');setError('');const userMessage:Message={id:crypto.randomUUID(),role:'user',text};const next=[...messages,userMessage];persist(next);setBusy(true)
-    const distress=isEmergency(text);if(distress)setEmergencyOpen(true)
+    const distress=isEmergency(text)
     let answer=fallback(language);let sources:string[]=[]
     try{
-      if(!online) throw new Error('offline')
-      const url=import.meta.env.VITE_SUPABASE_URL as string|undefined
-      const key=import.meta.env.VITE_SUPABASE_ANON_KEY as string|undefined
-      if(!url||!key) throw new Error('not-configured')
-      const controller=new AbortController();requestRef.current=controller
-      const body:ChatRequest={message:text,language,history:messages.slice(-12).map(({role, text:content})=>({role,content})),professionId:profile?.professionId??'common-citizen'}
-      const response=await fetch(`${url.replace(/\/$/,'')}/functions/v1/chat`,{method:'POST',headers:{'Content-Type':'application/json',apikey:key,Authorization:`Bearer ${key}`},body:JSON.stringify(body),signal:controller.signal})
-      if(!response.ok) throw new Error(`chat-${response.status}`)
-      const result=await response.json() as ChatResponse
-      if(result.showEmergency)setEmergencyOpen(true)
-      answer=result.answer;sources=result.sources??[]
-      if(result.showEmergency) await new Promise(resolve=>setTimeout(resolve,250))
+      if(distress){
+        const result=localSafetyAnswer(language);answer=result.answer;sources=result.sources;setEmergencyOpen(true)
+      }else{
+        const local=localChatAnswer(text,language)
+        if(local){answer=local.answer;sources=local.sources}
+        else if(!online){answer=localUnknownAnswer(language).answer}
+        else{
+          const url=import.meta.env.VITE_SUPABASE_URL as string|undefined
+          const key=import.meta.env.VITE_SUPABASE_ANON_KEY as string|undefined
+          if(!url||!key) throw new Error('not-configured')
+          const controller=new AbortController();requestRef.current=controller
+          const body:ChatRequest={message:text,language,history:messages.slice(-12).map(({role, text:content})=>({role,content})),professionId:profile?.professionId??'common-citizen'}
+          const response=await fetch(`${url.replace(/\/$/,'')}/functions/v1/chat`,{method:'POST',headers:{'Content-Type':'application/json',apikey:key,Authorization:`Bearer ${key}`},body:JSON.stringify(body),signal:controller.signal})
+          if(!response.ok) throw new Error(`chat-${response.status}`)
+          const result=await response.json() as ChatResponse
+          if(result.showEmergency){setEmergencyOpen(true);answer=result.answer;sources=result.sources??[]}
+          else if(!result.sources?.length){const unknown=localUnknownAnswer(language);answer=unknown.answer;sources=unknown.sources}
+          else{answer=result.answer;sources=result.sources??[]}
+        }
+      }
     }catch{
       if(requestRef.current?.signal.aborted)return
-      if(!distress&&online) answer=fallback(language)
-      if(!online) answer=t(language,'assistantUnavailable')
-      if(!distress) setError(t(language,'assistantUnavailable'))
+      answer=distress?localSafetyAnswer(language).answer:localUnknownAnswer(language).answer
+      sources=[]
+      if(!distress&&online)setError(t(language,'assistantUnavailable'))
     }finally{
       const controller=requestRef.current
       if(!controller?.signal.aborted){const assistantMessage:Message={id:crypto.randomUUID(),role:'assistant',text:answer,sources};persist([...next,assistantMessage]);setBusy(false)}

@@ -4,11 +4,11 @@ Use this as a study guide, not as a script to recite word for word. Explain the 
 
 ## 1. A short introduction
 
-> NyaySaathi is a mobile-first legal information and complaint-guidance web app for people in India. It helps users find simple information about everyday and work-related rights, choose a complaint path, find relevant helplines or portals, and prepare a complaint-letter draft. The interface supports English, Hindi, and Marathi. I built the MVP from a product and technical specification in `space.md`, using React and TypeScript. I also implemented a guarded, retrieval-augmented chat pipeline that is designed to answer from the app’s reviewed content rather than invent legal facts.
+> NyaySaathi is a mobile-first legal information and complaint-guidance web app for people in India. It helps users find simple information about everyday and work-related rights, choose a complaint path, find relevant helplines or portals, and prepare a complaint-letter draft. The interface supports English, Hindi, and Marathi. I built the MVP from a product and technical specification in `space.md`, using React and TypeScript. The chat provides source-linked answers from the app’s guides for common issues, and has a guarded server-side generation path for reviewed content.
 
 If they ask about the chatbot’s current readiness, add:
 
-> The retrieval and generation flow is in the code, but the current legal content is deliberately marked as unverified. The server filters out unverified entries, so it falls back instead of generating a legal answer from that content. Legal review and marking approved entries as verified are required before the chatbot can answer those topics.
+> The chat can answer common catalog questions from the app’s own guides without an API call and links to the matching guide. Those entries are still marked unverified, so each answer warns users to confirm current rules and deadlines. The server-side AI path continues to exclude unverified entries; legal review and approved content are required before it can generate legal answers.
 
 ## 2. The problem and the solution
 
@@ -104,7 +104,7 @@ Be precise: this is a **small keyword and substring retrieval approach**, not em
 
 ### Important current content status
 
-The data constructors in `src/data/rights.ts` and `src/data/complaints.ts` mark the current legal entries as `verified: false`. The Edge Function only adds entries with `verified: true` to its retrieval context. As a result, the current build safely falls back for ordinary legal questions instead of sending unreviewed legal text to the model. The RAG pipeline is implemented, but it needs qualified content review and approved entries before it can provide useful grounded answers. Do not claim that a vector database is running or that all AI answers have been legally validated.
+The data constructors in `src/data/rights.ts` and `src/data/complaints.ts` mark the current legal entries as `verified: false`. The Edge Function only adds entries with `verified: true` to its retrieval context. The browser chat can still answer common catalog questions deterministically from those entries, link to the relevant guide, and label the content as awaiting legal review. The OpenAI generation path needs server secrets and reviewed entries before it can generate grounded legal answers. Do not claim that a vector database is running or that the current catalog has been legally validated.
 
 ## 6. Example answer: “How does a user make a complaint?”
 
@@ -134,7 +134,7 @@ The data constructors in `src/data/rights.ts` and `src/data/complaints.ts` mark 
 
 ### “What happens when the answer is not in your data?”
 
-> The retriever returns no entries, so the Edge Function does not call the model for that query. It returns a message saying the app is unsure and points the user toward free legal aid or a lawyer. For an emergency phrase, a separate safety path returns helpline guidance first.
+> If the question matches an app guide, the browser returns the relevant guide steps and a link. If there is no match, the Edge Function can answer from verified context when configured; otherwise, the chat says it could not find a guide and points to free legal aid. Emergency phrases receive safety guidance first.
 
 ### “How do you prevent hallucinations?”
 
@@ -142,7 +142,7 @@ The data constructors in `src/data/rights.ts` and `src/data/complaints.ts` mark 
 
 ### “Is the chatbot currently answering from verified legal content?”
 
-> The current content entries are marked unverified, and the function filters for verified entries. That means the current build falls back for normal legal queries. I made that explicit because the app should not present unreviewed legal information as approved. The next step is review and verification of the source entries, then testing retrieval and answers against a question set.
+> The app can answer common catalog questions with prewritten guide content and clearly labels those entries as unverified. The server’s AI function filters for verified entries, so it will not generate a legal answer from the current unreviewed catalog. The next step is legal review and verification of the source entries, then evaluating retrieval and answers against a question set.
 
 ### “Do you train or fine-tune the model?”
 
